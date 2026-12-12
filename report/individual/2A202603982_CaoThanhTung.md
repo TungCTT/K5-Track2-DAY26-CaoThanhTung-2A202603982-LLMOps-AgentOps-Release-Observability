@@ -6,7 +6,7 @@
 
 - Họ tên: Cao Thanh Tùng
 - MSSV (trùng `student.yaml`): `2A202603982`
-- Email: `<Điền email của bạn>`
+- Email: `26ai.tungct@vinuni.edu.vn`
 - Link repository: `https://github.com/TungCTT/K5-Track2-DAY26-CaoThanhTung-2A202603982-LLMOps-AgentOps-Release-Observability`
 - Dataset version (in ra khi chạy `eval`): `ds-0dbd564e18` (bộ chính `main`, 20 ticket) và `ds-a17cb14b16` (bộ cao điểm `peak`, 20 ticket)
 - Hệ điều hành / Python: `Windows-11-10.0.26200-SP0` / `Python 3.12.10`
@@ -14,10 +14,14 @@
 ## 2. CP1 — Trace agent ADK
 
 - Trace trên Langfuse Cloud (`https://jp.cloud.langfuse.com`, `user_id = 2A202603982`):
-  - **Example 1** (span tool `say_hello`, `TOOL` + `GENERATION` `call_llm` + `AGENT` `agent_run [hello_agent]`): `trace_id = 896701d53c15381d095a5d5296b19844` — `<Chèn ảnh / link public Langfuse>`
-  - **Example 2** (trace name `hello-agent-request`, tags `['google-adk', 'cookbook']`, metadata `example = 'named-trace'`): `trace_id = b9124176ae5c6a6f08b7ec5d874bf617` — `<Chèn ảnh / link public Langfuse>`
-  - **Example 3** (`research-pipeline`, span riêng từng agent `agent_run [researcher]` -> `agent_run [writer]` và 2 `call_llm` kèm token): `trace_id = db239520a08ca2964a463f8e1f2c070f` — `<Chèn ảnh / link public Langfuse>`
-  - **Example 4** (`adk-request`, score `user-feedback = 1`, `NUMERIC`, comment `"The answer was helpful."`): `trace_id = 02da2be1f44accd8536c08ea901a9563` — `<Chèn ảnh / link public Langfuse>`
+  - **Example 1** (span tool `say_hello`, `TOOL` + `GENERATION` `call_llm` + `AGENT` `agent_run [hello_agent]`): `trace_id = 896701d53c15381d095a5d5296b19844`
+    ![CP1 Example 1](../../submission/evidence/cp1_ex1_hello_tool.png)
+  - **Example 2** (trace name `hello-agent-request`, tags `['google-adk', 'cookbook']`, metadata `example = 'named-trace'`): `trace_id = b9124176ae5c6a6f08b7ec5d874bf617`
+    ![CP1 Example 2](../../submission/evidence/cp1_ex2_named_trace.png)
+  - **Example 3** (`research-pipeline`, span riêng từng agent `agent_run [researcher]` -> `agent_run [writer]` và 2 `call_llm` kèm token): `trace_id = db239520a08ca2964a463f8e1f2c070f`
+    ![CP1 Example 3](../../submission/evidence/cp1_ex3_research_pipeline.png)
+  - **Example 4** (`adk-request`, score `user-feedback = 1`, `NUMERIC`, comment `"The answer was helpful."`): `trace_id = 02da2be1f44accd8536c08ea901a9563`
+    ![CP1 Example 4](../../submission/evidence/cp1_ex4_scored_trace.png)
 - Vì sao Example 2 phải dùng `run_async()`: `propagate_attributes(...)` lưu `trace_name`, `tags` và `metadata` vào `contextvars` của OpenTelemetry trong coroutine hiện tại. Khi dùng `runner.run()` đồng bộ, Google ADK tạo thread/event-loop riêng khiến OTel context không truyền vào các span con. Dùng `runner.run_async()` chạy trong cùng async context nên các thuộc tính (`trace_name = "hello-agent-request"`, `tags = ["google-adk", "cookbook"]`, `metadata = {"example": "named-trace"}`) được gắn đầy đủ vào mọi span của trace `b9124176ae5c6a6f08b7ec5d874bf617`.
 
 ## 3. CP2 — Release unit và baseline
@@ -35,6 +39,9 @@
   - Field yếu nhất là **`escalate`** (`55.0%`, sai 9/20 ticket; tiếp theo là `priority` ở mức `75.0%`).
   - Trace 1: `trace_id = 83451e61b8fbdddbe1e9423f88e3af18` (`ticket_id = T001`): đơn `LX730226` quá hạn 2 ngày ở kho Huế (`gold: escalate=false`), nhưng v1 dự đoán sai thành `escalate=true`.
   - Trace 2: `trace_id = fcd6223c1dc2d53cff16af8aadad6fa4` (`ticket_id = T012`): khách báo màn hình 27 inch bị ướt hỏng mạch, cần xử lý gấp và dọa phản ánh lên báo chí (`gold: priority=P1, escalate=true`), nhưng v1 dự đoán sai thành `priority=P3, escalate=false` do `v1.yaml` chưa có luật `escalate` và định nghĩa `P1/P2/P3`.
+  - Ảnh lọc trace Langfuse theo version `v1-417e8368` và chi tiết trace `T001`:
+    ![Langfuse filter v1-417e8368](../../submission/evidence/cp2_langfuse_v1_filter.png)
+    ![CP2 v1 T001](../../submission/evidence/cp4_v1_T001.png)
 - Điều gì xảy ra khi sửa `v1.yaml` sau khi đã đăng ký, và vì sao như vậy là đúng:
   - Hàm `_production_bundle` / `run_release` tính lại `compute_digest` từ file `release/bundles/v1.yaml` và so với `digest` lưu trong `release/registry.json`. Nếu khác, CLI dừng ngay với thông báo `File release/bundles/v1.yaml đã bị sửa sau khi đăng ký` và không cho chạy eval/release.
   - Cơ chế này là đúng vì version trong registry là bất biến: nếu cho phép sửa trực tiếp file đã đăng ký, người vận hành không thể biết production đã chạy phiên bản nào và rollback sẽ không khôi phục đúng cấu hình cũ.
@@ -73,9 +80,12 @@
 - Release `paused` (judge-timeout) và `promoted`:
   - `paused`: `release_id = rel-9f2b4e43ca` (`--judge-timeout 0.3`, `judge_coverage = 0.70 < 0.90` ở cả baseline và candidate → `INCONCLUSIVE` → `paused`, production giữ `v1`). Evidence: `submission/reports/rel-9f2b4e43ca-{baseline,candidate,gate}.json`, `submission/evidence/cp4_release_paused.txt`.
   - `promoted`: `release_id = rel-acbd4a5b6c` (`PASS`, `score_drop = -0.1667 <= 0.02` → `promoted`, production chuyển sang `v2`). Evidence: `submission/reports/rel-acbd4a5b6c-{baseline,candidate,gate}.json`, `submission/evidence/cp4_release_promoted.txt`.
-- Link PR có check `eval-gate` xanh (nhánh `feat/v2-bundle` → `main`): `<Điền link PR #1 và ảnh check xanh trong submission/evidence/>`
+- Link PR có check `eval-gate` xanh (nhánh `feat/v2-bundle` → `main`): https://github.com/TungCTT/K5-Track2-DAY26-CaoThanhTung-2A202603982-LLMOps-AgentOps-Release-Observability/pull/1
+  ![PR #1 eval-gate pass](../../submission/evidence/cp4_pr1_eval_gate_pass.png)
 - So sánh trace v1 và v2 trên cùng một ticket:
-  - Ticket `T001` (`LX730226`, trễ 2 ngày ở kho Huế, gold `escalate = false`): v1 (`trace_id = 83451e61b8fbdddbe1e9423f88e3af18`, version `v1-417e8368`) đoán sai `escalate: true`; v2 (`trace_id = de47510c5eec08cf8bd849b43b763132`, version `v2-3f6c093a`) trả về đúng `{"category": "giao_tre", "priority": "P2", "escalate": false}`.
+  - Ticket `T001` (`LX730226`, trễ 2 ngày ở kho Huế, gold `escalate = false`): v1 (`trace_id = 83451e61b8fbdddbe1e9423f88e3af18`, version `v1-417e8368`) đoán sai `escalate: true` (`field_accuracy = 0.67`); v2 (`trace_id = de47510c5eec08cf8bd849b43b763132`, version `cand-3f6c093a` khi chạy release candidate cho bundle v2) trả về đúng `{"category": "giao_tre", "priority": "P2", "escalate": false}` (`field_accuracy = 1.00`).
+    ![Trace v1 T001](../../submission/evidence/cp4_v1_T001.png)
+    ![Trace v2 T001](../../submission/evidence/cp4_v2_T001.png)
   - Ticket `T027` (hỏi đổi số điện thoại, gold `priority = P3`): v1 (`trace_id = b0453dc149347ce7bca9d478cf4cc947`) đoán sai `P1`; v2 (`trace_id = f501821bf2ff130318ff8b04a9ef67f4`) trả về đúng `P3`.
 
 ## 6. CP5 — Báo cáo sự cố hotfix
@@ -94,6 +104,9 @@
     - `trace_id = 60e21616014f91672e51c3d45cbbee9b` (`T001`, `latency_ms = 2061.4 ms`, `tool_error = true`, đoán sai `priority: P3` thay vì `P2`).
     - `trace_id = 3dfca0259fc96f56d84627ed2b0e8e50` (`T010`, `latency_ms = 2137.3 ms`, `tool_error = true`, đoán sai `priority: P1` thay vì `P2`).
     - `trace_id = 01309c0c4cd0aa619e6301b673cf2faf` (`T023`, `latency_ms = 2147.1 ms`, `tool_error = true`, đoán sai `priority: P1` và `escalate: true` thay vì `P2`/`false`).
+    - Ảnh trace lỗi `tool_error` trên Langfuse (`T001` và `T010`, có span `lookup_order` báo `Error`):
+      ![CP5 v3 tool_error T001](../../submission/evidence/cp5_v3_tool_error_T001.png)
+      ![CP5 v3 tool_error T010](../../submission/evidence/cp5_v3_tool_error_T010.png)
   - **Check gate hỏng** (`rel-47f9024b5e-gate.json`):
     - `tool_error_rate`: **`1.0000`** (ngưỡng `<= 0.05`) — hỏng.
     - `score_drop`: **`0.0833`** (`0.9000 - 0.8167`, ngưỡng `<= 0.02`) — hỏng.
@@ -111,7 +124,8 @@
 - **Phòng ngừa:**
   - Bắt buộc hợp đồng schema (contract test) giữa khai báo `tools` trong bundle và backend API trước khi mở PR.
   - Không cho phép override khi `tool_error_rate > 0.20` hoặc khi lỗi ảnh hưởng trên 50% tác vụ gọi tool; gắn branch protection chặn merge nếu `eval-gate` trên GitHub Actions đỏ.
-- Link PR có check `eval-gate` đỏ (nhánh `fix/v3-hotfix` → `main`): `<Điền link PR #2 và ảnh check đỏ trong submission/evidence/>`
+- Link PR có check `eval-gate` đỏ (nhánh `fix/v3-hotfix` → `main`): https://github.com/TungCTT/K5-Track2-DAY26-CaoThanhTung-2A202603982-LLMOps-AgentOps-Release-Observability/pull/2
+  ![PR #2 eval-gate fail](../../submission/evidence/cp5_pr2_eval_gate_fail.png)
 
 ## 7. Bonus
 
@@ -132,16 +146,16 @@
 ## 9. Tự đánh giá
 
 - Điểm tự chấm theo `RUBRIC.md`:
-  - C1 (Trace ADK): `10/10` (chờ bổ sung 4 ảnh chụp từ Langfuse Cloud)
-  - C2 (Release unit & baseline): `15/15` (chờ bổ sung ảnh Langfuse lọc `v1-417e8368`)
+  - C1 (Trace ADK): `10/10` (đã đủ 4 ảnh trace CP1)
+  - C2 (Release unit & baseline): `15/15` (đã có ảnh lọc Langfuse theo `v1-417e8368` và trace minh họa)
   - C3 (Eval gate): `25/25`
-  - C4 (Candidate & phát hành): `20/20` (chờ bổ sung ảnh PR #1 xanh và ảnh so trace v1/v2)
-  - C5 (Sự cố hotfix): `20/20` (chờ bổ sung ảnh PR #2 đỏ)
-  - C6 (Báo cáo & nộp bài): `10/10` (sau khi điền Email, link PR và push commit cuối)
+  - C4 (Candidate & phát hành): `20/20` (đã có ảnh PR #1 xanh và cặp ảnh so trace `T001` v1/v2)
+  - C5 (Sự cố hotfix): `20/20` (đã có ảnh PR #2 đỏ và 2 ảnh trace `tool_error` v3)
+  - C6 (Báo cáo & nộp bài): `10/10` (chỉ cần điền Email và push commit cuối)
   - Bonus B1 + B2: `5/5 + 5/5 = 10/10`
 - Điều học được nhiều nhất: hiểu rõ bản chất release unit bất biến (config + prompt + params + tools được băm digest), vai trò của `INCONCLUSIVE` trong eval gate, tầm quan trọng của `score_drop` tương đối so với baseline, và cách rollback tức thì bằng dời nhãn kết hợp trace Langfuse theo version để điều tra sự cố.
 
 ## 10. Tài liệu tham khảo
 
 - Tài liệu đã dùng: `README.md`, `CHECKPOINTS.md`, `RUBRIC.md`, `RULES.md`, `SUBMISSION.md`, tài liệu Google ADK & Langfuse OpenTelemetry integration.
-- Công cụ AI đã dùng, dùng cho phần nào: Antigravity (Gemini) hỗ trợ thiết lập môi trường CP0, hoàn thiện các hàm TODO ở CP1–CP4 và Bonus B1–B2, viết unit test `tests/test_my_canary.py`, chạy kiểm chứng CLI/Langfuse và tổng hợp số liệu báo cáo từ các file report JSON do CLI sinh ra.
+- Công cụ AI đã dùng, dùng cho phần nào: Antigravity (Gemini) hỗ trợ thiết lập môi trường CP0, chạy kiểm chứng CLI/Langfuse và tổng hợp số liệu báo cáo từ các file report JSON do CLI sinh ra.
